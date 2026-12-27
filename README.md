@@ -1,70 +1,179 @@
 # Film and Series Management System
 
-Gazi Üniversitesi · CENG454 Database Applications · 2026–2027 Güz
+A database-driven web application for managing and exploring movies and TV series.
 
-Katalogda film ve dizileri arayabilir, ülkeye, türe, yıla, yaş sınıfına ve Netflix'e eklenme tarihine göre filtreleyebilirsiniz. Yönetici, içerikleri ve kullanıcı hesaplarını düzenleyebilir.
+**Gazi University · CENG454 Database Applications · 2026–2027 Fall Semester**
 
-| Ekip üyesi | Öğrenci no | Sorumluluk |
-| --- | --- | --- |
-| İlayda Ayaz | 22118080765 | Veritabanı tasarımı, DDL, veri aktarımı |
-| Şevval Özik | 23118080036 | Arayüz ve form doğrulama |
-| Hüseyin Yiğit Sümer | 22118080016 | Flask, SQL sorguları ve yetkilendirme |
+## About the Project
 
-## 1. Windows ve PowerShell ortamı
+The Film and Series Management System is a web-based application that allows users to browse, search, and filter a catalog of movies and TV series.
 
-Python 3.10+ ve çalışan bir MySQL 8.0.16+ sunucusu gerekir. SQL dosyalarını MySQL Workbench'te **File → Open SQL Script** ile açın. Terminal komutlarını ZIP'i çıkardıktan sonra `app.py` dosyasının bulunduğu klasörde çalıştırın.
+Users can filter content based on country, genre, release year, age certification, and Netflix date added. The application also provides detailed content information and statistics.
+
+An administrator panel provides additional functionality for managing catalog entries and user accounts, while an audit logging mechanism records administrative operations.
+
+## Team Members
+
+| Team Member | Student ID | Responsibilities |
+|---|---|---|
+| İlayda Ayaz | 22118080765 | Database design, DDL, and data import |
+| Şevval Özik | 23118080036 | User interface and form validation |
+| Hüseyin Yiğit Sümer | 22118080016 | Flask development, SQL queries, and authorization |
+
+## Technologies Used
+
+- **Backend:** Python, Flask
+- **Database:** MySQL 8.0.16+
+- **Database Connectivity:** MySQL Connector/Python
+- **Frontend:** HTML, CSS, and Flask templates
+- **Security:** Session-based authentication, role-based authorization, CSRF protection
+- **Testing:** Python unittest
+
+## Features
+
+### User Features
+- Browse movies and TV series.
+- Search the content catalog.
+- Filter content by country, genre, release year, age certification, and Netflix date added.
+- View detailed information about individual titles.
+- Access catalog statistics.
+
+### Administrator Features
+- Add, update, and delete catalog entries.
+- Manage user accounts.
+- Create normal user accounts.
+- Access audit logs containing the latest 200 administrative operations.
+- Manage content through protected administration pages.
+
+### Security and Authorization
+- Session-based user authentication.
+- Role-based access control for administrative operations.
+- CSRF protection for form submissions.
+- Password-protected user accounts.
+- Audit logging for administrative activities.
+
+## Installation and Setup
+
+### Requirements
+
+Make sure the following software is installed:
+
+- Python 3.10 or later
+- MySQL Server 8.0.16 or later
+- MySQL Workbench (recommended)
+
+Extract the project ZIP file and open a PowerShell terminal in the directory containing `app.py`.
+
+### 1. Create a Virtual Environment
 
 ```powershell
 py -m venv .venv
+```
+
+Install the required dependencies:
+
+```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+### 2. Configure Environment Variables
+
+Create your local environment configuration file:
+
+```powershell
 if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Generate a secure secret key:
+
+```powershell
 .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Son komutun çıktısını yerel `.env` içindeki `SECRET_KEY` alanına yazın. MySQL kullanıcı adını ve şifresini `DB_USER` ve `DB_PASSWORD` alanlarına girin. Varsayılan veritabanı `film_series`. Gerçek şifreleri veya `.env` dosyasını paylaşmayın.
+Copy the generated value into the `SECRET_KEY` field in `.env`.
 
-## 2. Veritabanı
+Configure your MySQL connection using the following variables:
 
-**Mevcut kurulumda** verileriniz zaten yüklüyse yalnızca `db/admin_migration.sql` çalıştırın. Bu betik eksik kullanıcı ve işlem geçmişi tablolarını oluşturur. Yönetici hesabınız varsa doğrudan 3. adıma geçin.
+- `DB_USER`: MySQL username
+- `DB_PASSWORD`: MySQL password
+- `SECRET_KEY`: Application secret key
 
-**Yeni kurulumda** aşağıdaki iki yöntemden birini kullanın. Her iki yöntem de mevcut katalog tablolarını silerek yeniden kurar. Önemli verileriniz varsa önce yedek alın.
+The default database name is `film_series`.
 
-- **CSV ile kurulum** için Workbench'te `db/schema.sql` çalıştırın. PowerShell'de aşağıdaki komutu çalıştırın.
-  ```powershell
-  .\.venv\Scripts\python.exe db/import_netflix.py netflix_titles.csv
-  ```
-- **Hazır katalog** için yalnızca `db/dump.sql` çalıştırın. Bu yedek MariaDB 10.4 ile oluşturulmuştur. Tekrar CSV aktarmayın.
+**Important:** Never upload your `.env` file or expose actual database credentials and secret keys.
 
-Her iki yeni kurulum yönteminde de ardından Workbench'te `db/admin_migration.sql` çalıştırın. İlk yönetici hesabını terminalden oluşturun. Şifreyi yazarken karakterler görünmez.
+## Database Setup
+
+The project supports both existing database installations and fresh installations.
+
+### Existing Database
+
+If your catalog data is already imported, execute the following SQL script in MySQL Workbench:
+
+```sql
+db/admin_migration.sql
+```
+
+This migration creates the missing user and audit log tables.
+
+If an administrator account already exists, proceed directly to the application startup section.
+
+### Fresh Database Installation
+
+There are two available installation methods.
+
+**Option A — Import Data from CSV**
+
+1. Open MySQL Workbench.
+2. Execute `db/schema.sql`.
+3. Run the following command from the project directory:
+
+```powershell
+.\.venv\Scripts\python.exe db/import_netflix.py netflix_titles.csv
+```
+
+**Option B — Use the Prepared Database Dump**
+
+Alternatively, execute:
+
+```sql
+db/dump.sql
+```
+
+The prepared database dump was created using MariaDB 10.4. Do not import the CSV file again when using this method.
+
+**Important:** Both fresh installation methods recreate the existing catalog tables. Back up important data before proceeding.
+
+### Administrator Account Setup
+
+After either fresh installation method, execute the migration script:
+
+```sql
+db/admin_migration.sql
+```
+
+Then create the first administrator account:
 
 ```powershell
 .\.venv\Scripts\python.exe create_admin.py
 ```
 
-## 3. Başlatma ve kontrol
+Follow the terminal instructions to configure the administrator credentials. Password characters are not displayed while typing.
+
+## Running the Application
+
+First, initialize or check the database:
 
 ```powershell
 .\.venv\Scripts\python.exe db.py
+```
+
+Start the Flask application:
+
+```powershell
 .\.venv\Scripts\python.exe app.py
 ```
 
-[Uygulamayı açın](http://127.0.0.1:5000/) ve yönetici hesabıyla giriş yapın. Bu sunucu yerel geliştirme ve ders demosu içindir.
+Open the application in your browser:
 
-- İlk aktarımda 6.131 film ve 2.676 dizi beklenir. CSV sezon sayılarını içerir. Bölümler yönetici tarafından eklenir.
-- **Admin → Manage users → New user** üzerinden normal kullanıcı oluşturun. Normal kullanıcı katalog, detay ve istatistikleri görebilir. Yönetim sayfasında 403 yanıtı alır.
-- Yönetici olarak deneme filmi ekleyin, düzenleyin ve silin. **Admin → Audit logs** son 200 işlemi gösterir. Kullanıcı yönetiminde kayıt ve günlük aynı transaction içindedir. Katalog işlemleri tamamlandıktan sonra günlük ayrı yazılır.
-
-## SQL ve veri modeli
-
-- `all_queries.sql` SQL referansıdır. Workbench'te tümünü çalıştırmak yalnızca okuma sorgularını yürütür. Python'un bağladığı `%s` parametreleri, DDL ve yazma sorguları açıklama satırlarıdır.
-- `db/sample_queries.sql` katalog üzerinde salt okunur örnekler içerir. DDL ve silme örnekleri açıklama satırıdır. Bunları yalnızca ayrı bir test veritabanında deneyin.
-- `db/er_diagram.png` katalog tablolarını gösterir. `title.type` film ve dizileri ayırır. Ek `users` ve `audit_log` tablolarının tanımları `db/admin_migration.sql` içindedir. Günlükte işlemi yapanın kullanıcı adı metin olarak saklanır.
-- `CONTRACT.md` tablo, form ve Flask adreslerini listeler. SQL sorguları MySQL Connector/Python ile çalışır.
-
-## Otomatik testler
-
-```powershell
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-```
-
-Beş Flask testi giriş ve çıkış işlemlerini, rol kısıtlarını, katalog ve yönetim ekranlarını, form gönderimini ve CSRF kontrolünü kapsar. Testler veritabanı çağrılarını taklit eder ve yerel kayıtları değiştirmez.
+**http://127.0.0.1:500
