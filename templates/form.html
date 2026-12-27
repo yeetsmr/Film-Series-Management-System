@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% set editing = title is not none %}
+{% block title %}{{ 'Edit ' ~ title.name if editing else 'Add title' }}{% endblock %}
+
+{% set errors = errors or {} %}
+{% set ratings = (options.ratings if options and options.ratings else
+                  ['TV-MA','TV-14','TV-PG','R','PG-13','TV-Y7','TV-Y','PG','TV-G','NR','G','TV-Y7-FV','NC-17','UR']) %}
+
+{# value from the submitted form, or from the db when editing #}
+{%- macro fv(name) -%}
+  {%- if request.method == 'POST' -%}
+    {{- request.form.get(name, '') -}}
+  {%- elif editing -%}
+    {%- set v = title[name] if (title[name] is defined) else none -%}
+    {%- if v is none -%}
+    {%- elif v is string or v is number -%}{{ v }}
+    {%- elif v.isoformat is defined -%}{{ v.isoformat() }}
+    {%- else -%}{{ v | join(', ') }}
+    {%- endif -%}
+  {%- endif -%}
+{%- endmacro -%}
+
+{%- macro invalid(name) -%}{% if errors.get(name) %} is-invalid{% endif %}{%- endmacro -%}
+
+{%- macro feedback(name) -%}
+  <div class="invalid-feedback" id="err-{{ name }}">{{ errors.get(name, '') }}</div>
+{%- endmacro -%}
+
+{% set field_labels = {'type': 'Type', 'name': 'Title', 'rating': 'Rating', 'release_year': 'Release year',
+                       'date_added': 'Date added', 'duration_min': 'Duration', 'season_count': 'Number of seasons',
+                       'description': 'Description'} %}
+{% set cur_type = fv('type') %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="/">Catalog</a></li>
+    {% if editing %}<li class="breadcrumb-item"><a href="/title/{{ title.title_id }}">{{ title.name }}</a></li>{% endif %}
+    <li class="breadcrumb-item active" aria-current="page">{{ 'Edit' if editing else 'Add title' }}</li>
+  </ol>
+</nav>
+
+<div class="page-header">
+  <div>
+    <h1>{{ 'Edit title' if editing else 'Add a new title' }}</h1>
+    <p class="subtitle">Fields marked <span class="text-danger">*</span> are required.</p>
+  </div>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-xl-9">
+    <div class="alert alert-danger error-summary {% if not errors %}d-none{% endif %}" id="errorSummary" role="alert">
+      <strong><i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+        <span id="errorCount">{{ errors|length }}</span> problem<span id="errorPlural">{{ '' if errors|length == 1 else 's' }}</span> with this form:</strong>
+      <ul id="errorList">
+        {% for field, label in field_labels.items() if errors.get(field) %}
+          <li><a href="#f-{{ field }}">{{ label }}</a>: {{ errors[field] }}</li>
+        {% endfor %}
+        {% for field, msg in errors.items() if field not in field_labels %}
+          <li><a href="#f-{{ field }}">{{ field|replace('_', ' ')|capitalize }}</a>: {{ msg }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <form method="post" class="card-surface form-card" id="titleForm" novalidate
+          data-ratings="{{ ratings|join('|') }}">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="row g-3">
+        {# type #}
+        <div class="col-12">
+          <span class="form-label required d-block" id="type-label">Type</span>
+          <div class="btn-group type-toggle{{ invalid('type') }}" role="radiogroup" aria-labelledby="type-label" id="f-type">
+            <input type="radio" class="btn-check" name="type" id="type-movie" value="Movie" {% if cur_type == 'Movie' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary btn-type-movie" for="type-movie"><i class="bi bi-film" aria-hidden="true"></i> Movie</label>
+            <input type="radio" class="btn-check" name="type" id="type-show" value="TV Show" {% if cur_type == 'TV Show' %}checked{% endif %}>
+            <label class="btn btn-outline-secondary btn-type-show" for="type-show"><i class="bi bi-tv" aria-hidden="true"></i> TV Show</label>
+          </div>
+          <div class="invalid-feedback {% if errors.get('type') %}d-block{% endif %}" id="err-type">{{ errors.get('type', '') }}</div>
+        </div>
+
+        {# name #}
+        <div class="col-md-8">
+          <label class="form-label required" for="f-name">Title</label>
+          <input type="text" class="form-control{{ invalid('name') }}" id="f-name" name="name" value="{{ fv('name') }}"
+                 maxlength="255" placeholder="e.g. Dick Johnson Is Dead">
+          {{ feedback('name') }}
+        </div>
+
+        {# rating #}
+        <div class="col-md-4">
+          <label class="form-label required" for="f-rating">Rating</label>
+          <select class="form-select{{ invalid('rating') }}" id="f-rating" name="rating">
+            <option value="">Choose...</option>
+            {% for r in ratings %}<option value="{{ r }}" {% if fv('rating') == r %}selected{% endif %}>{{ r }}</option>{% endfor %}
+          </select>
+          {{ feedback('rating') }}
+        </div>
+
+        {# years / dates #}
+        <div class="col-sm-6 col-md-4">
+          <label class="form-label required" for="f-release_year">Release year</label>
+          <input type="number" class="form-control{{ invalid('release_year') }}" id="f-release_year" name="release_year"
+                 value="{{ fv('release_year') }}" min="1900" step="1" placeholder="e.g. 2020">
+          {{ feedback('release_year') }}
+        </div>
+
+        <div class="col-sm-6 col-md-4">
+          <label class="form-label" for="f-date_added">Date added to platform</label>
+          <input type="date" class="form-control{{ invalid('date_added') }}" id="f-date_added" name="date_added"
+                 value="{{ fv('date_added') }}">
+          <div class="form-text" id="hint-date_added">Optional. Cannot be before the release year.</div>
+          {{ feedback('date_added') }}
+        </div>
+
+        {# conditional: movie duration / show seasons #}
+        <div class="col-sm-6 col-md-4 conditional-field" data-show-for="Movie" {% if cur_type != 'Movie' %}hidden{% endif %}>
+          <label class="form-label required" for="f-duration_min">Duration (min)</label>
+          <div class="input-group has-validation">
+            <input type="number" class="form-control{{ invalid('duration_min') }}" id="f-duration_min" name="duration_min"
+                   value="{{ fv('duration_min') }}" min="1" step="1" placeholder="e.g. 90">
+            <span class="input-group-text">min</span>
+            {{ feedback('duration_min') }}
+          </div>
+        </div>
+
+        <div class="col-sm-6 col-md-4 conditional-field" data-show-for="TV Show" {% if cur_type != 'TV Show' %}hidden{% endif %}>
+          <label class="form-label required" for="f-season_count">Number of seasons</label>
+          <input type="number" class="form-control{{ invalid('season_count') }}" id="f-season_count" name="season_count"
+                 value="{{ fv('season_count') }}" min="1" step="1" placeholder="e.g. 2">
+          {{ feedback('season_count') }}
+        </div>
+
+        <div class="col-sm-6 col-md-4 conditional-field text-secondary small d-flex align-items-end" data-show-for="" {% if cur_type %}hidden{% endif %}>
+          <p class="mb-2"><i class="bi bi-info-circle" aria-hidden="true"></i> Choose a type to enter duration or seasons.</p>
+        </div>
+
+        {# description #}
+        <div class="col-12">
+          <div class="d-flex justify-content-between">
+            <label class="form-label" for="f-description">Description</label>
+            <span class="form-text mt-0" id="descCount"></span>
+          </div>
+          <textarea class="form-control{{ invalid('description') }}" id="f-description" name="description" rows="3"
+                    maxlength="1000">{{ fv('description') }}</textarea>
+          {{ feedback('description') }}
+        </div>
+
+        <div class="col-12"><hr class="my-1"></div>
+
+        {# comma-separated lists #}
+        {% for key, label, sugg, ph in [
+            ('genres', 'Genres', options.genres if options else [], 'e.g. Dramas, International Movies'),
+            ('countries', 'Countries', options.countries if options else [], 'e.g. United States, India'),
+            ('directors', 'Directors', [], 'e.g. Kirsten Johnson'),
+            ('cast', 'Cast', [], 'e.g. Ama Qamata, Khosi Ngema')] %}
+          <div class="col-md-6">
+            <label class="form-label" for="f-{{ key }}">{{ label }}</label>
+            <input type="text" class="form-control{{ invalid(key) }}" id="f-{{ key }}" name="{{ key }}" value="{{ fv(key) }}"
+                   placeholder="{{ ph }}" autocomplete="off">
+            <div class="form-text" id="hint-{{ key }}">Separate with commas.</div>
+            {{ feedback(key) }}
+            {% if sugg %}
+              <div class="mt-1 suggestions" data-target="f-{{ key }}">
+                {% for s in sugg[:8] %}<button type="button" class="chip border-0">{{ s }}</button>{% endfor %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+
+      <div class="d-flex flex-wrap gap-2 justify-content-end mt-4 pt-3 border-top">
+        <a href="{{ '/title/' ~ title.title_id if editing else '/' }}" class="btn btn-light">Cancel</a>
+        <button type="submit" class="btn btn-primary px-4">
+          <i class="bi bi-check2" aria-hidden="true"></i> {{ 'Save changes' if editing else 'Add title' }}
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/validate.js') }}"></script>
+{% endblock %}

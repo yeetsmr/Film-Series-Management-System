@@ -1,0 +1,29 @@
+{# helper macros #}
+
+
+{%- macro type_badge(type) -%}
+  {%- if type == 'Movie' -%}
+    <span class="badge badge-type badge-movie"><i class="bi bi-film" aria-hidden="true"></i> Movie</span>
+  {%- else -%}
+    <span class="badge badge-type badge-show"><i class="bi bi-tv" aria-hidden="true"></i> TV Show</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{%- macro rating_badge(rating) -%}
+  {%- if rating -%}<span class="badge badge-rating">{{ rating }}</span>{%- endif -%}
+{%- endmacro %}
+
+{%- macro chips(items, param=None, limit=None, cls='chip') -%}
+  {%- set lst = (items.split(',') if items is string else (items or [])) -%}
+  {%- for it in lst if (it|string|trim) -%}
+    {%- if limit is none or loop.index <= limit -%}
+      {%- if param -%}
+        <a class="{{ cls }}" href="/?{{ {param: it|string|trim}|urlencode }}">{{ it|string|trim }}</a>
+      {%- else -%}
+        <span class="{{ cls }}">{{ it|string|trim }}</span>
+      {%- endif -%}
+    {%- elif loop.index == limit + 1 -%}
+      <span class="{{ cls }} chip-more">+{{ loop.length - limit }}</span>
+    {%- endif -%}
+  {%- endfor -%}
+{%- endmacro %}

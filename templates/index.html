@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% from "_macros.html" import type_badge, rating_badge, chips %}
+{% block title %}Catalog{% endblock %}
+
+{% set a = args or {} %}
+{% set filter_labels = {'q': 'Search', 'type': 'Type', 'genre': 'Genre', 'country': 'Country',
+                        'year': 'Year', 'rating': 'Rating', 'added_from': 'Added from', 'added_to': 'Added to'} %}
+{% set active = [] %}
+{% for key in filter_labels if a.get(key) %}{% set _ = active.append(key) %}{% endfor %}
+
+{% set base_args = {} %}
+{% for k, v in a.items() if v and k != 'page' %}{% set _ = base_args.update({k: v}) %}{% endfor %}
+
+{%- macro page_url(p) -%}
+  /?{{ (dict(base_args, page=p) if p > 1 else base_args) | urlencode }}
+{%- endmacro -%}
+
+{%- macro without(key) -%}
+  /?{% set rest = {} %}{% for k, v in base_args.items() if k != key %}{% set _ = rest.update({k: v}) %}{% endfor %}{{ rest | urlencode }}
+{%- endmacro -%}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Catalog</h1>
+    <p class="subtitle">
+      <strong>{{ "{:,}".format(total_count) }}</strong> {{ 'title' if total_count == 1 else 'titles' }}
+      {% if active %}match your filters{% else %}in the catalog{% endif %}
+      {% if total_pages > 1 %}· page {{ page }} of {{ total_pages }}{% endif %}
+    </p>
+  </div>
+  {% if g.user and g.user.role == "admin" %}<a href="/title/new" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add title</a>{% endif %}
+</div>
+
+<div class="row g-4">
+  {# filter panel #}
+  <aside class="col-lg-3">
+    <button class="btn btn-outline-primary w-100 d-lg-none mb-2" type="button" data-bs-toggle="collapse"
+            data-bs-target="#filterForm" aria-expanded="{{ 'true' if active else 'false' }}" aria-controls="filterForm">
+      <i class="bi bi-funnel" aria-hidden="true"></i> Filters{% if active %} ({{ active|length }} active){% endif %}
+    </button>
+    <form class="card-surface filter-panel collapse d-lg-block {% if active %}show{% endif %}" method="get" action="/" id="filterForm" role="search">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="section-title mb-0"><i class="bi bi-funnel" aria-hidden="true"></i> Filters</div>
+        {% if active %}<a href="/" class="small">Clear all</a>{% endif %}
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="f-q">Title</label>
+        <div class="input-group input-group-sm">
+          <span class="input-group-text bg-white"><i class="bi bi-search" aria-hidden="true"></i></span>
+          <input type="search" class="form-control {% if a.get('q') %}filter-active{% endif %}" id="f-q" name="q"
+                 value="{{ a.get('q', '') }}" placeholder="e.g. Blood & Water">
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <span class="form-label d-block">Type</span>
+        <div class="btn-group btn-group-sm w-100" role="group" aria-label="Type">
+          {% for val, label in [('', 'All'), ('Movie', 'Movies'), ('TV Show', 'TV Shows')] %}
+            <input type="radio" class="btn-check auto-submit" name="type" id="f-type-{{ loop.index }}" value="{{ val }}"
+                   {% if a.get('type', '') == val %}checked{% endif %}>
+            <label class="btn btn-outline-primary" for="f-type-{{ loop.index }}">{{ label }}</label>
+          {% endfor %}
+        </div>
+      </div>
+
+      {% for key, label, values in [('genre', 'Genre', options.genres), ('country', 'Country', options.countries),
+                                    ('year', 'Release year', options.years), ('rating', 'Rating', options.ratings)] %}
+        <div class="mb-3">
+          <label class="form-label" for="f-{{ key }}">{{ label }}</label>
+          <select class="form-select form-select-sm auto-submit {% if a.get(key) %}filter-active{% endif %}" id="f-{{ key }}" name="{{ key }}">
+            <option value="">Any {{ label|lower }}</option>
+            {% for v in values %}
+              <option value="{{ v }}" {% if a.get(key)|string == v|string %}selected{% endif %}>{{ v }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      {% endfor %}
+
+      <div class="mb-3">
+        <span class="form-label d-block">Added to platform</span>
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="visually-hidden" for="f-from">Added from</label>
+            <input type="date" class="form-control form-control-sm {% if a.get('added_from') %}filter-active{% endif %}"
+                   id="f-from" name="added_from" value="{{ a.get('added_from', '') }}" title="From">
+          </div>
+          <div class="col-6">
+            <label class="visually-hidden" for="f-to">Added to</label>
+            <input type="date" class="form-control form-control-sm {% if a.get('added_to') %}filter-active{% endif %}"
+                   id="f-to" name="added_to" value="{{ a.get('added_to', '') }}" title="To">
+          </div>
+        </div>
+        <div class="invalid-feedback d-none" id="dateRangeError">"From" must be before "To".</div>
+      </div>
+
+      <button type="submit" class="btn btn-primary btn-sm w-100"><i class="bi bi-search" aria-hidden="true"></i> Apply filters</button>
+    </form>
+  </aside>
+
+  {# results #}
+  <section class="col-lg-9" aria-label="Results">
+    {% if active %}
+      <div class="active-filters mb-3 d-flex flex-wrap align-items-center">
+        <span class="small text-secondary me-2">Active filters:</span>
+        {% for key in active %}
+          <a class="chip" href="{{ without(key) }}" title="Remove this filter">
+            {{ filter_labels[key] }}: <strong>{{ a[key] }}</strong><i class="bi bi-x" aria-hidden="true"></i>
+          </a>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    {% if titles %}
+      <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-3">
+        {% for t in titles %}
+          <div class="col">
+            <article class="card-surface title-card {% if t.type == 'TV Show' %}is-show{% endif %}">
+              <div class="d-flex justify-content-between align-items-center gap-2">
+                {{ type_badge(t.type) }}
+                {{ rating_badge(t.rating) }}
+              </div>
+              <h2 class="title-name"><a href="/title/{{ t.title_id }}">{{ t.name }}</a></h2>
+              <div class="meta"><i class="bi bi-calendar3" aria-hidden="true"></i> {{ t.release_year }}</div>
+              <div class="genres">{{ chips(t.genres, param='genre', limit=2) }}</div>
+            </article>
+          </div>
+        {% endfor %}
+      </div>
+
+      {% if total_pages > 1 %}
+        {% set window = 2 %}
+        <nav class="mt-4" aria-label="Pagination">
+          <ul class="pagination pagination-sm justify-content-center flex-wrap">
+            <li class="page-item {% if page <= 1 %}disabled{% endif %}">
+              <a class="page-link" href="{{ page_url(page - 1) if page > 1 else '#' }}" aria-label="Previous">&laquo;</a>
+            </li>
+            {% for p in range(1, total_pages + 1) %}
+              {% if p == 1 or p == total_pages or (p >= page - window and p <= page + window) %}
+                <li class="page-item {% if p == page %}active{% endif %}">
+                  <a class="page-link" href="{{ page_url(p) }}" {% if p == page %}aria-current="page"{% endif %}>{{ p }}</a>
+                </li>
+              {% elif p == page - window - 1 or p == page + window + 1 %}
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+              {% endif %}
+            {% endfor %}
+            <li class="page-item {% if page >= total_pages %}disabled{% endif %}">
+              <a class="page-link" href="{{ page_url(page + 1) if page < total_pages else '#' }}" aria-label="Next">&raquo;</a>
+            </li>
+          </ul>
+        </nav>
+      {% endif %}
+    {% else %}
+      <div class="card-surface empty-state">
+        <i class="bi bi-camera-reels" aria-hidden="true"></i>
+        <h2 class="h5 mt-3 text-body">No titles found</h2>
+        <p class="mb-3">Try removing a filter or searching for a different title.</p>
+        <a href="/" class="btn btn-outline-primary btn-sm">Clear all filters</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // submit when a select changes, don't send empty fields
+  (function () {
+    const form = document.getElementById('filterForm');
+    const from = document.getElementById('f-from');
+    const to = document.getElementById('f-to');
+    const rangeError = document.getElementById('dateRangeError');
+
+    form.querySelectorAll('.auto-submit').forEach(el =>
+      el.addEventListener('change', () => form.requestSubmit()));
+
+    form.addEventListener('submit', (e) => {
+      if (from.value && to.value && from.value > to.value) {
+        e.preventDefault();
+        from.classList.add('is-invalid'); to.classList.add('is-invalid');
+        rangeError.classList.remove('d-none'); rangeError.classList.add('d-block');
+        return;
+      }
+      form.querySelectorAll('input, select').forEach(el => {
+        if (el.name && !el.value) el.disabled = true;
+      });
+    });
+    window.addEventListener('pageshow', () =>
+      form.querySelectorAll('[disabled]').forEach(el => (el.disabled = false)));
+  })();
+</script>
+{% endblock %}

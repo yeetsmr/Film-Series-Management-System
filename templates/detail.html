@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+{% from "_macros.html" import type_badge, rating_badge, chips %}
+{% block title %}{{ title.name }}{% endblock %}
+
+{%- macro people(items, empty_text) -%}
+  {%- set lst = (items.split(',') if items is string else (items or [])) -%}
+  {%- if lst -%}
+    <ul class="people-list">
+      {%- for p in lst if p|trim -%}
+        <li>{{ p|trim }}</li>
+      {%- endfor -%}
+    </ul>
+  {%- else -%}
+    <p class="text-secondary small mb-0">{{ empty_text }}</p>
+  {%- endif -%}
+{%- endmacro -%}
+
+{% set is_show = title.type == 'TV Show' %}
+{% set added = title.date_added %}
+
+{% block content %}
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb small">
+    <li class="breadcrumb-item"><a href="/">Catalog</a></li>
+    <li class="breadcrumb-item active" aria-current="page">{{ title.name }}</li>
+  </ol>
+</nav>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    {# hero #}
+    <section class="card-surface detail-hero {% if is_show %}is-show{% endif %}">
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+        <div class="d-flex gap-2 align-items-center">
+          {{ type_badge(title.type) }} {{ rating_badge(title.rating) }}
+          {% if title.show_id %}<span class="text-secondary small">ID {{ title.show_id }}</span>{% endif %}
+        </div>
+        {% if g.user and g.user.role == "admin" %}<div class="d-flex gap-2">
+          <a href="/title/{{ title.title_id }}/edit" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+          <button type="button" class="btn btn-outline-danger btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal">
+            <i class="bi bi-trash" aria-hidden="true"></i> Delete</button>
+        </div>{% endif %}
+      </div>
+
+      <h1>{{ title.name }}</h1>
+      {% if title.description %}
+        <p class="lead fs-6 text-secondary mb-0">{{ title.description }}</p>
+      {% endif %}
+
+      <dl class="fact-list">
+        <div class="fact"><dt>Release year</dt><dd>{{ title.release_year or '-' }}</dd></div>
+        <div class="fact"><dt>Rating</dt><dd>{{ title.rating or '-' }}</dd></div>
+        <div class="fact"><dt>Added</dt>
+          <dd>{% if added %}{{ added.strftime('%d %b %Y') if added.strftime is defined else added }}{% else %}-{% endif %}</dd></div>
+        {% if is_show %}
+          <div class="fact"><dt>Seasons</dt><dd>{{ seasons|length if seasons else (title.season_count or '-') }}</dd></div>
+          <div class="fact"><dt>Episodes</dt><dd>{{ seasons|map(attribute='episodes')|map('length')|sum if seasons else '-' }}</dd></div>
+        {% else %}
+          <div class="fact"><dt>Duration</dt>
+            <dd>{% if title.duration_min %}{{ title.duration_min }} min{% else %}-{% endif %}</dd></div>
+        {% endif %}
+      </dl>
+    </section>
+
+    {# seasons & episodes #}
+    {% if is_show %}
+      <section class="card-surface p-3 p-md-4 mt-4" id="seasons">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <h2 class="h5 mb-0"><i class="bi bi-collection-play" aria-hidden="true"></i> Seasons & episodes</h2>
+          {% if g.user and g.user.role == "admin" %}<form method="post" action="/title/{{ title.title_id }}/season" class="d-flex gap-2 align-items-center needs-check" novalidate>
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+            <label class="small text-secondary text-nowrap" for="new-season">New season</label>
+            {% set next_season = (seasons|map(attribute='season_number')|max + 1) if seasons else 1 %}
+            <input type="number" class="form-control form-control-sm" style="width: 5.5rem" id="new-season"
+                   name="season_number" min="1" step="1" value="{{ next_season }}" required>
+            <button class="btn btn-primary btn-sm text-nowrap" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add season</button>
+          </form>{% endif %}
+        </div>
+
+        {% if seasons %}
+          <div class="accordion" id="seasonAccordion">
+            {% for s in seasons %}
+              {% set eps = s.episodes or [] %}
+              <div class="accordion-item season-block" id="season-{{ s.season_number }}">
+                <h3 class="accordion-header">
+                  <button class="accordion-button {% if not loop.first %}collapsed{% endif %}" type="button"
+                          data-bs-toggle="collapse" data-bs-target="#s-{{ s.season_id }}"
+                          aria-expanded="{{ 'true' if loop.first else 'false' }}" aria-controls="s-{{ s.season_id }}">
+                    Season {{ s.season_number }}
+                    <span class="badge rounded-pill text-bg-light border ms-2 fw-normal">{{ eps|length }} episode{{ '' if eps|length == 1 else 's' }}</span>
+                  </button>
+                </h3>
+                <div id="s-{{ s.season_id }}" class="accordion-collapse collapse {% if loop.first %}show{% endif %}">
+                  <div class="accordion-body">
+                    {% if eps %}
+                      <div class="table-responsive">
+                        <table class="table table-sm table-hover episode-table mb-3">
+                          <thead><tr><th style="width:4rem">#</th><th>Episode</th><th class="text-end" style="width:7rem">Duration</th></tr></thead>
+                          <tbody>
+                            {% for e in eps %}
+                              <tr>
+                                <td class="text-secondary">{{ e.episode_number }}</td>
+                                <td>{{ e.name or 'Episode ' ~ e.episode_number }}</td>
+                                <td class="text-end">{{ (e.duration_min ~ ' min') if e.duration_min else '-' }}</td>
+                              </tr>
+                            {% endfor %}
+                          </tbody>
+                        </table>
+                      </div>
+                    {% else %}
+                      <p class="text-secondary small">No episodes in this season yet.</p>
+                    {% endif %}
+
+                    {% if g.user and g.user.role == "admin" %}<form method="post" action="/season/{{ s.season_id }}/episode" class="inline-form needs-check" novalidate>
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+                      <div class="section-title mb-2">Add episode</div>
+                      <div class="row g-2 align-items-start">
+                        <div class="col-3 col-md-2">
+                          <label class="visually-hidden" for="ep-num-{{ s.season_id }}">Episode number</label>
+                          <input type="number" class="form-control form-control-sm" id="ep-num-{{ s.season_id }}" name="episode_number"
+                                 min="1" step="1" required placeholder="#"
+                                 value="{{ (eps|map(attribute='episode_number')|max + 1) if eps else 1 }}">
+                          <div class="invalid-feedback">Must be at least 1</div>
+                        </div>
+                        <div class="col-9 col-md-6">
+                          <label class="visually-hidden" for="ep-name-{{ s.season_id }}">Episode name</label>
+                          <input type="text" class="form-control form-control-sm" id="ep-name-{{ s.season_id }}" name="name"
+                                 maxlength="255" placeholder="Episode name (optional)">
+                        </div>
+                        <div class="col-6 col-md-2">
+                          <label class="visually-hidden" for="ep-dur-{{ s.season_id }}">Duration in minutes</label>
+                          <input type="number" class="form-control form-control-sm" id="ep-dur-{{ s.season_id }}" name="duration_min"
+                                 min="1" step="1" placeholder="min">
+                          <div class="invalid-feedback">Must be &gt; 0</div>
+                        </div>
+                        <div class="col-6 col-md-2 d-grid">
+                          <button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add</button>
+                        </div>
+                      </div>
+                    </form>{% endif %}
+                  </div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="text-secondary mb-0">No seasons recorded yet. Add the first one above.</p>
+        {% endif %}
+      </section>
+    {% endif %}
+  </div>
+
+  {# side panel #}
+  <aside class="col-lg-4">
+    <div class="card-surface p-3 p-md-4 d-grid gap-4">
+      <div>
+        <div class="section-title"><i class="bi bi-tags" aria-hidden="true"></i> Genres</div>
+        {% if genres %}{{ chips(genres, param='genre') }}{% else %}<p class="text-secondary small mb-0">No genres.</p>{% endif %}
+      </div>
+      <div>
+        <div class="section-title"><i class="bi bi-globe2" aria-hidden="true"></i> Countries</div>
+        {% if countries %}{{ chips(countries, param='country') }}{% else %}<p class="text-secondary small mb-0">No countries.</p>{% endif %}
+      </div>
+      <div>
+        <div class="section-title"><i class="bi bi-megaphone" aria-hidden="true"></i> Directors</div>
+        {{ people(directors, 'No directors listed.') }}
+      </div>
+      <div>
+        <div class="section-title"><i class="bi bi-people" aria-hidden="true"></i> Cast</div>
+        {{ people(cast, 'No cast listed.') }}
+      </div>
+    </div>
+  </aside>
+</div>
+
+{# delete confirmation #}
+<div class="modal fade" id="deleteModal" tabindex="-1" aria-labelledby="deleteModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    {% if g.user and g.user.role == "admin" %}<form class="modal-content" method="post" action="/title/{{ title.title_id }}/delete">
+<input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+      <div class="modal-header">
+        <h2 class="modal-title fs-5" id="deleteModalLabel"><i class="bi bi-exclamation-triangle text-danger" aria-hidden="true"></i> Delete title?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-1"><strong>{{ title.name }}</strong> will be permanently removed from the catalog.</p>
+        <p class="text-secondary small mb-0">
+          Its genre, country, cast and director links{% if is_show %}, and all seasons and episodes{% endif %} will be deleted too. This cannot be undone.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-danger"><i class="bi bi-trash" aria-hidden="true"></i> Delete</button>
+      </div>
+    </form>{% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // season / episode forms
+  document.querySelectorAll('form.needs-check').forEach(form => {
+    form.addEventListener('submit', e => {
+      if (!form.checkValidity()) { e.preventDefault(); e.stopPropagation(); }
+      form.classList.add('was-validated');
+    });
+  });
+  // open the season in the url (#season-2)
+  const target = location.hash && document.querySelector(location.hash + ' .accordion-collapse');
+  if (target) bootstrap.Collapse.getOrCreateInstance(target, { toggle: false }).show();
+</script>
+{% endblock %}

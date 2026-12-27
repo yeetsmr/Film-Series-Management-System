@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+{% block title %}Statistics{% endblock %}
+
+{% set type_counts = {} %}
+{% for row in by_type %}{% set _ = type_counts.update({row.label: row.count}) %}{% endfor %}
+{% set n_movie = type_counts.get('Movie', 0) %}
+{% set n_show = type_counts.get('TV Show', 0) %}
+{% set total = (by_type|sum(attribute='count')) or 0 %}
+{% set pct_movie = ((n_movie * 100 / total)|round(1)) if total else 0 %}
+{% set pct_show = ((n_show * 100 / total)|round(1)) if total else 0 %}
+
+{%- macro chart_card(id, title, subtitle, rows, label_head, tall=False) -%}
+  <section class="card-surface chart-card">
+    <div class="d-flex justify-content-between align-items-start gap-2">
+      <div>
+        <h2>{{ title }}</h2>
+        <p class="chart-sub">{{ subtitle }}</p>
+      </div>
+    </div>
+    {{ caller() if caller else '' }}
+    <div class="chart-box {% if tall %}tall{% endif %}" id="{{ id }}-chart"><canvas id="{{ id }}"></canvas></div>
+  </section>
+{%- endmacro -%}
+
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1>Statistics</h1>
+    <p class="subtitle">A summary of the whole catalog by type, genre, country and release year.</p>
+  </div>
+</div>
+
+{# KPI tiles #}
+<div class="row g-3 mb-4">
+  <div class="col-md-4">
+    <div class="card-surface kpi">
+      <div class="kpi-label"><i class="bi bi-collection" aria-hidden="true"></i> Total titles</div>
+      <div class="kpi-value">{{ "{:,}".format(total) }}</div>
+      <div class="split-bar" role="img" aria-label="{{ pct_movie }}% movies, {{ pct_show }}% TV shows">
+        <span style="width: {{ pct_movie }}%; background: var(--movie)"></span>
+        <span style="width: {{ pct_show }}%; background: var(--show)"></span>
+      </div>
+      <div class="d-flex justify-content-between kpi-sub mt-1">
+        <span><span class="swatch" style="background: var(--movie)"></span> Movies {{ pct_movie }}%</span>
+        <span><span class="swatch" style="background: var(--show)"></span> TV Shows {{ pct_show }}%</span>
+      </div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4">
+    <a href="/?type=Movie" class="text-reset text-decoration-none">
+      <div class="card-surface kpi">
+        <div class="kpi-label"><span class="swatch" style="background: var(--movie)"></span> Movies</div>
+        <div class="kpi-value">{{ "{:,}".format(n_movie) }}</div>
+        <div class="kpi-sub">{{ pct_movie }}% of the catalog · <span class="text-primary">browse <i class="bi bi-arrow-right" aria-hidden="true"></i></span></div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4">
+    <a href="/?type=TV+Show" class="text-reset text-decoration-none">
+      <div class="card-surface kpi">
+        <div class="kpi-label"><span class="swatch" style="background: var(--show)"></span> TV Shows</div>
+        <div class="kpi-value">{{ "{:,}".format(n_show) }}</div>
+        <div class="kpi-sub">{{ pct_show }}% of the catalog · <span class="text-primary">browse <i class="bi bi-arrow-right" aria-hidden="true"></i></span></div>
+      </div>
+    </a>
+  </div>
+</div>
+
+{# charts #}
+<div class="row g-4">
+  <div class="col-lg-6">
+    {{ chart_card('genreChart', 'Top 10 genres', 'Number of titles in each genre. A title can have several genres. Click a bar to browse.', by_genre, 'Genre', tall=True) }}
+  </div>
+  <div class="col-lg-6">
+    {{ chart_card('countryChart', 'Top 10 countries', 'Number of titles produced in each country. Click a bar to browse.', by_country, 'Country', tall=True) }}
+  </div>
+  <div class="col-12">
+    {% call chart_card('yearChart', 'Titles by release year', 'How many titles in the catalog were released each year.', by_year|reverse, 'Year') %}
+      <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Year range" id="yearRange">
+        <button type="button" class="btn btn-outline-primary" data-from="0">All years</button>
+        <button type="button" class="btn btn-outline-primary active" data-from="2000">Since 2000</button>
+        <button type="button" class="btn btn-outline-primary" data-from="-10">Last 10 years</button>
+      </div>
+    {% endcall %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script>
+(function () {
+  const DATA = {
+    genre: {{ by_genre|tojson }},
+    country: {{ by_country|tojson }},
+    year: {{ by_year|tojson }},
+  };
+
+  const css = getComputedStyle(document.documentElement);
+  const C = {
+    series: css.getPropertyValue('--movie').trim() || '#257de0',
+    ink: '#1c2033',
+    muted: '#646a80',
+    grid: '#eceef4',
+  };
+  const fmt = (n) => Number(n).toLocaleString('en-US');
+
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+  Chart.defaults.font.size = 12;
+  Chart.defaults.color = C.muted;
+  Chart.defaults.plugins.legend.display = false;
+  Object.assign(Chart.defaults.plugins.tooltip, {
+    backgroundColor: '#151827', padding: 10, cornerRadius: 6, displayColors: false,
+    titleFont: { weight: '600' },
+  });
+
+  // write the number next to each bar
+  const endLabels = {
+    id: 'endLabels',
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      const meta = chart.getDatasetMeta(0);
+      ctx.save();
+      ctx.fillStyle = C.ink;
+      ctx.font = `600 12px ${Chart.defaults.font.family}`;
+      ctx.textBaseline = 'middle';
+      meta.data.forEach((bar, i) => ctx.fillText(fmt(chart.data.datasets[0].data[i]), bar.x + 6, bar.y));
+      ctx.restore();
+    },
+  };
+
+  function hbar(id, rows, param) {
+    const max = Math.max(...rows.map((r) => r.count), 1);
+    return new Chart(document.getElementById(id), {
+      type: 'bar',
+      data: {
+        labels: rows.map((r) => r.label),
+        datasets: [{
+          data: rows.map((r) => r.count),
+          backgroundColor: C.series,
+          hoverBackgroundColor: '#1b64be',
+          borderRadius: 4,
+          borderSkipped: 'start',
+          barPercentage: 0.72,
+          categoryPercentage: 0.9,
+        }],
+      },
+      options: {
+        indexAxis: 'y',
+        maintainAspectRatio: false,
+        layout: { padding: { right: 44 } },
+        scales: {
+          x: { beginAtZero: true, suggestedMax: max * 1.05, grid: { color: C.grid }, border: { display: false },
+               ticks: { callback: (v) => fmt(v), maxTicksLimit: 6 } },
+          y: { grid: { display: false }, border: { display: false }, ticks: { color: C.ink } },
+        },
+        plugins: { tooltip: { callbacks: { label: (c) => `${fmt(c.raw)} titles` } } },
+        onClick: (_e, els, chart) => {
+          if (!els.length) return;
+          location.href = '/?' + new URLSearchParams({ [param]: chart.data.labels[els[0].index] });
+        },
+        onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+      },
+      plugins: [endLabels],
+    });
+  }
+
+  hbar('genreChart', DATA.genre, 'genre');
+  hbar('countryChart', DATA.country, 'country');
+
+  // release year chart
+  const years = DATA.year.map((r) => +r.label);
+  const lastYear = years.length ? Math.max(...years) : new Date().getFullYear();
+
+  // missing years -> 0
+  function seriesFrom(fromYear) {
+    const map = new Map(DATA.year.map((r) => [+r.label, r.count]));
+    const start = Math.max(fromYear, years.length ? Math.min(...years) : fromYear);
+    const labels = [], data = [];
+    for (let y = start; y <= lastYear; y++) { labels.push(String(y)); data.push(map.get(y) || 0); }
+    return { labels, data };
+  }
+
+  const yearCanvas = document.getElementById('yearChart');
+  const grad = yearCanvas.getContext('2d').createLinearGradient(0, 0, 0, 360);
+  grad.addColorStop(0, 'rgba(37,125,224,.28)');
+  grad.addColorStop(1, 'rgba(37,125,224,0)');
+
+  const initial = seriesFrom(2000);
+  const yearChart = new Chart(yearCanvas, {
+    type: 'line',
+    data: {
+      labels: initial.labels,
+      datasets: [{
+        data: initial.data, borderColor: C.series, borderWidth: 2, backgroundColor: grad, fill: true,
+        cubicInterpolationMode: 'monotone', pointRadius: 0, pointHoverRadius: 5, pointHoverBackgroundColor: C.series,
+        pointHoverBorderColor: '#fff', pointHoverBorderWidth: 2,
+      }],
+    },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        x: { grid: { display: false }, border: { color: '#d5d8e3' }, ticks: { maxRotation: 0, autoSkipPadding: 14 } },
+        y: { beginAtZero: true, grid: { color: C.grid }, border: { display: false }, ticks: { callback: (v) => fmt(v), maxTicksLimit: 6 } },
+      },
+      plugins: { tooltip: { callbacks: { title: (items) => `Released in ${items[0].label}`, label: (c) => `${fmt(c.raw)} titles` } } },
+    },
+  });
+
+  document.getElementById('yearRange').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const v = +btn.dataset.from;
+    const s = seriesFrom(v < 0 ? lastYear + v + 1 : v);
+    yearChart.data.labels = s.labels;
+    yearChart.data.datasets[0].data = s.data;
+    yearChart.update();
+    btn.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b === btn));
+  });
+})();
+</script>
+{% endblock %}
